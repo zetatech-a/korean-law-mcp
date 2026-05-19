@@ -1,0 +1,816 @@
+openapi: 3.1.0
+info:
+  title: Korean Law Actions API
+  version: 0.1.0
+  description: |
+    korean-law-mcp의 핵심 MCP 도구를 Custom GPT Actions에서 사용할 수 있도록 노출하는 REST API 초안입니다.
+    법제처 OC 키는 서버 환경변수 LAW_OC/KOREAN_LAW_API_KEY로 주입하고, GPT 요청 본문에는 포함하지 않습니다.
+servers:
+  - url: https://YOUR-ACTIONS-DOMAIN.example.com
+    description: 배포 후 본인 HTTPS 도메인으로 교체하세요.
+
+paths:
+  /health:
+    get:
+      operationId: healthCheck
+      summary: 서버 상태 확인
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  ok:
+                    type: boolean
+                  status:
+                    type: string
+                  version:
+                    type: string
+                  timestamp:
+                    type: string
+
+  /v1/law/search:
+    post:
+      operationId: searchLaw
+      summary: 법령명 검색
+      description: 법령명/약칭/키워드로 법령을 검색하여 lawId와 mst를 확보합니다. 조문 조회 전 먼저 사용합니다.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SearchLawRequest"
+      responses:
+        "200":
+          $ref: "#/components/responses/ActionResult"
+
+  /v1/law/text:
+    post:
+      operationId: getLawText
+      summary: 법령 전문 또는 조문 조회
+      description: searchLaw로 얻은 mst 또는 lawId를 사용해 법령 전문이나 특정 조문을 조회합니다.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/GetLawTextRequest"
+      responses:
+        "200":
+          $ref: "#/components/responses/ActionResult"
+
+  /v1/law/article-detail:
+    post:
+      operationId: getArticleDetail
+      summary: 조항/호/목 단위 정밀 조회
+      description: 특정 조문 안에서 항, 호, 목까지 좁혀 조회합니다.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/GetArticleDetailRequest"
+      responses:
+        "200":
+          $ref: "#/components/responses/ActionResult"
+
+  /v1/law/annexes:
+    post:
+      operationId: getAnnexes
+      summary: 별표/서식 조회
+      description: 별표, 별지서식, 수수료표, 처분기준표 등 첨부 자료를 조회합니다.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/GetAnnexesRequest"
+      responses:
+        "200":
+          $ref: "#/components/responses/ActionResult"
+
+  /v1/decisions/search:
+    post:
+      operationId: searchDecisions
+      summary: 판례·해석례·결정례 통합 검색
+      description: 판례, 법령해석례, 헌재, 행정심판, 조세심판, 관세청, 국세청, 공정위, 개인정보위, 노동위, 권익위, 소청심사, 조약, 영문법령 등을 통합 검색합니다.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SearchDecisionsRequest"
+      responses:
+        "200":
+          $ref: "#/components/responses/ActionResult"
+
+  /v1/decisions/text:
+    post:
+      operationId: getDecisionText
+      summary: 판례·해석례·결정례 전문 조회
+      description: searchDecisions 결과의 id를 사용해 전문 또는 요약 본문을 조회합니다.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/GetDecisionTextRequest"
+      responses:
+        "200":
+          $ref: "#/components/responses/ActionResult"
+
+  /v1/citations/verify:
+    post:
+      operationId: verifyCitations
+      summary: 조문 인용 검증
+      description: 법률 문서나 GPT 답변 속 조문 인용이 실제 법제처 DB에 존재하는지 검증합니다. 최종 답변 전 환각 검증에 사용합니다.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/VerifyCitationsRequest"
+      responses:
+        "200":
+          $ref: "#/components/responses/ActionResult"
+
+  /v1/impact/map:
+    post:
+      operationId: createImpactMap
+      summary: 조문 영향 그래프
+      description: 특정 조문을 인용한 판례, 헌재, 해석례, 행정심판례, 자치법규와 해당 조문이 인용한 다른 법령을 탐색합니다.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ImpactMapRequest"
+      responses:
+        "200":
+          $ref: "#/components/responses/ActionResult"
+
+  /v1/chains/full-research:
+    post:
+      operationId: runFullResearch
+      summary: 종합 법률 리서치
+      description: 법령명이 불명확하거나 일반 자연어 질문일 때 법령, 판례, 해석례를 병렬로 찾습니다.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/FullResearchRequest"
+      responses:
+        "200":
+          $ref: "#/components/responses/ActionResult"
+
+  /v1/chains/law-system:
+    post:
+      operationId: analyzeLawSystem
+      summary: 법체계·위임관계 분석
+      description: 법률, 시행령, 시행규칙 3단 체계와 하위법령, 별표, 위임관계를 분석합니다.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/LawSystemRequest"
+      responses:
+        "200":
+          $ref: "#/components/responses/ActionResult"
+
+  /v1/chains/action-basis:
+    post:
+      operationId: analyzeActionBasis
+      summary: 처분·허가·인가 근거 분석
+      description: 행정처분, 허가, 인가, 과태료, 과징금, 영업정지 등의 법적 근거와 판례/해석례를 종합합니다.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ActionBasisRequest"
+      responses:
+        "200":
+          $ref: "#/components/responses/ActionResult"
+
+  /v1/chains/dispute-prep:
+    post:
+      operationId: prepareDispute
+      summary: 분쟁·불복 대비 리서치
+      description: 소송, 행정심판, 조세심판, 노동위, 공정위, 개인정보위 등 분쟁 대비 자료를 수집합니다.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/DisputePrepRequest"
+      responses:
+        "200":
+          $ref: "#/components/responses/ActionResult"
+
+  /v1/chains/amendment-track:
+    post:
+      operationId: trackAmendments
+      summary: 개정이력 추적
+      description: 신구대조표, 조문별 개정이력, 연혁법령을 조회합니다.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AmendmentTrackRequest"
+      responses:
+        "200":
+          $ref: "#/components/responses/ActionResult"
+
+  /v1/chains/ordinance-compare:
+    post:
+      operationId: compareOrdinances
+      summary: 자치법규 비교
+      description: 조례/규칙의 상위법 근거, 위임체계, 전국 동일 유형 조례를 비교합니다.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/OrdinanceCompareRequest"
+      responses:
+        "200":
+          $ref: "#/components/responses/ActionResult"
+
+  /v1/chains/procedure-detail:
+    post:
+      operationId: getProcedureDetail
+      summary: 절차·비용·서식 조회
+      description: 행정절차, 처리기한, 수수료, 별표, 별지서식, 행정규칙을 종합 조회합니다.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ProcedureDetailRequest"
+      responses:
+        "200":
+          $ref: "#/components/responses/ActionResult"
+
+  /v1/chains/document-review:
+    post:
+      operationId: reviewDocument
+      summary: 계약서·약관·문서 검토
+      description: 계약서, 약관, 협정서 등 문서의 조항별 리스크와 관련 법령/판례를 검토합니다.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/DocumentReviewRequest"
+      responses:
+        "200":
+          $ref: "#/components/responses/ActionResult"
+
+  /v1/scenarios/time-travel:
+    post:
+      operationId: compareLawAcrossDates
+      summary: 두 시점 법령 비교
+      description: 특정 법령의 두 날짜 기준 본문 차이를 비교합니다. 내부적으로 chain_amendment_track scenario=time_travel을 사용합니다.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/TimeTravelRequest"
+      responses:
+        "200":
+          $ref: "#/components/responses/ActionResult"
+
+  /v1/scenarios/action-plan:
+    post:
+      operationId: buildCitizenActionPlan
+      summary: 시민용 실행계획
+      description: 일반 시민 문제를 진단, 권리, 기관/기한, 서류, 주의점 순서의 실행계획으로 정리합니다.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/FullResearchRequest"
+      responses:
+        "200":
+          $ref: "#/components/responses/ActionResult"
+
+  /v1/scenarios/penalty-analysis:
+    post:
+      operationId: buildPenaltyAnalysis
+      summary: 처분기준·벌칙 분석
+      description: 과태료, 과징금, 영업정지, 허가취소 등의 별표 처분기준, 감경 가능성, 관련 판례를 분석합니다.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ActionBasisRequest"
+      responses:
+        "200":
+          $ref: "#/components/responses/ActionResult"
+
+  /v1/scenarios/customs-research:
+    post:
+      operationId: buildCustomsResearch
+      summary: 관세·통관 리서치
+      description: 관세법, FTA특례법, 대외무역법, 관세청 해석례, 조세심판 관세 사건을 종합합니다.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/FullResearchRequest"
+      responses:
+        "200":
+          $ref: "#/components/responses/ActionResult"
+
+  /v1/scenarios/ordinance-compliance:
+    post:
+      operationId: checkOrdinanceCompliance
+      summary: 조례 상위법 적합성 검증
+      description: 조례/규칙이 상위법 위임범위 안에 있는지 검토합니다.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/OrdinanceCompareRequest"
+      responses:
+        "200":
+          $ref: "#/components/responses/ActionResult"
+
+  /v1/scenarios/procedure-manual:
+    post:
+      operationId: buildProcedureManual
+      summary: 실무 처리 매뉴얼
+      description: 일선 공무원 또는 실무자용 처리 매뉴얼을 생성합니다. 행정규칙과 자치법규 특칙까지 확장합니다.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ProcedureDetailRequest"
+      responses:
+        "200":
+          $ref: "#/components/responses/ActionResult"
+
+  /v1/scenarios/delegation-watch:
+    post:
+      operationId: watchDelegatedLegislation
+      summary: 위임입법 점검
+      description: 위임은 있으나 하위법령이 미제정된 부분 등 위임입법 상태를 점검합니다.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/LawSystemRequest"
+      responses:
+        "200":
+          $ref: "#/components/responses/ActionResult"
+
+  /v1/scenarios/legislative-impact:
+    post:
+      operationId: analyzeLegislativeImpact
+      summary: 입법 영향도 분석
+      description: 상위 법령 개정이 하위법령과 조례에 미치는 영향을 분석합니다.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/LawSystemRequest"
+      responses:
+        "200":
+          $ref: "#/components/responses/ActionResult"
+
+  /v1/scenarios/timeline:
+    post:
+      operationId: buildLegalTimeline
+      summary: 법령·판례·해석례 타임라인
+      description: 법령 개정과 판례/해석례 흐름을 시계열로 매핑합니다.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AmendmentTrackRequest"
+      responses:
+        "200":
+          $ref: "#/components/responses/ActionResult"
+
+  /v1/tools/discover:
+    post:
+      operationId: discoverTools
+      summary: 전문 도구 탐색
+      description: OpenAPI에 직접 노출되지 않은 내부 도구를 의도/카테고리로 찾습니다.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [intent]
+              properties:
+                intent:
+                  type: string
+                  description: 찾고 싶은 도구의 의도 또는 카테고리. 예 공정위, 조약, 용어, 헌재, 관세, 학칙.
+      responses:
+        "200":
+          $ref: "#/components/responses/ActionResult"
+
+  /v1/tools/execute:
+    post:
+      operationId: executeTool
+      summary: 전문 도구 실행
+      description: discoverTools로 찾은 내부 도구를 실행합니다. 일반적으로 먼저 discoverTools를 사용하세요.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [tool_name, params]
+              properties:
+                tool_name:
+                  type: string
+                  description: 실행할 내부 도구 이름.
+                params:
+                  type: object
+                  additionalProperties: true
+                  description: 해당 도구에 전달할 파라미터 객체.
+      responses:
+        "200":
+          $ref: "#/components/responses/ActionResult"
+
+components:
+  responses:
+    ActionResult:
+      description: 도구 실행 결과
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ActionResult"
+
+  schemas:
+    ActionResult:
+      type: object
+      additionalProperties: false
+      properties:
+        ok:
+          type: boolean
+        tool:
+          type: string
+        resultText:
+          type: string
+          description: korean-law-mcp 도구가 반환한 원문 텍스트. GPT는 이 내용을 근거로 답변합니다.
+        isError:
+          type: boolean
+        warnings:
+          type: array
+          items:
+            type: string
+        meta:
+          type: object
+          additionalProperties: false
+          properties:
+            elapsedMs:
+              type: integer
+            contentCount:
+              type: integer
+
+    SearchLawRequest:
+      type: object
+      additionalProperties: false
+      required: [query]
+      properties:
+        query:
+          type: string
+          description: 검색할 법령명 또는 약칭. 예 민법, 근로기준법, 개인정보보호법.
+        display:
+          type: integer
+          minimum: 1
+          maximum: 100
+          default: 50
+          description: 검색 결과 수.
+
+    GetLawTextRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        mst:
+          type: string
+          description: 법령일련번호. searchLaw 결과에서 획득.
+        lawId:
+          type: string
+          description: 법령ID. searchLaw 결과에서 획득.
+        jo:
+          type: string
+          description: 조문 번호. 예 제750조 또는 075000.
+        efYd:
+          type: string
+          pattern: "^\\d{8}$"
+          description: 시행일자 YYYYMMDD. 과거/특정 시점 조회 시 사용.
+      anyOf:
+        - required: [mst]
+        - required: [lawId]
+
+    GetArticleDetailRequest:
+      type: object
+      additionalProperties: false
+      required: [jo]
+      properties:
+        mst:
+          type: string
+        lawId:
+          type: string
+        jo:
+          type: string
+          description: 조문 번호. 예 제38조 또는 003800.
+        hang:
+          type: string
+          description: 항 번호. 예 2.
+        ho:
+          type: string
+          description: 호 번호. 예 3.
+        mok:
+          type: string
+          description: 목 번호. 예 1.
+      anyOf:
+        - required: [mst]
+        - required: [lawId]
+
+    GetAnnexesRequest:
+      type: object
+      additionalProperties: false
+      required: [lawName]
+      properties:
+        lawName:
+          type: string
+          description: 법령명. 별표를 바로 지정하려면 "식품위생법 시행규칙 별표23"처럼 입력 가능.
+        knd:
+          type: string
+          enum: ["1", "2", "3", "4", "5"]
+          description: 1=별표, 2=서식, 3=부칙별표, 4=부칙서식, 5=전체.
+        bylSeq:
+          type: string
+          description: 별표번호. 예 000300.
+        annexNo:
+          type: string
+          description: 별표 번호. 예 4, 별표4, 제4호.
+
+    DecisionDomain:
+      type: string
+      enum:
+        - precedent
+        - interpretation
+        - tax_tribunal
+        - customs
+        - nts
+        - constitutional
+        - admin_appeal
+        - ftc
+        - pipc
+        - nlrc
+        - acr
+        - appeal_review
+        - acr_special
+        - school
+        - public_corp
+        - public_inst
+        - treaty
+        - english_law
+
+    SearchDecisionsRequest:
+      type: object
+      additionalProperties: false
+      required: [domain]
+      properties:
+        domain:
+          $ref: "#/components/schemas/DecisionDomain"
+        query:
+          type: string
+          description: 검색 키워드.
+        display:
+          type: integer
+          minimum: 1
+          maximum: 100
+          default: 20
+        page:
+          type: integer
+          minimum: 1
+          default: 1
+        sort:
+          type: string
+          description: 정렬값. 예 lasc, ldes, dasc, ddes, nasc, ndes.
+        options:
+          type: object
+          additionalProperties: true
+          description: 도메인별 추가 옵션. 예 caseNumber, fromDate, toDate, court, cls, natCd 등.
+
+    GetDecisionTextRequest:
+      type: object
+      additionalProperties: false
+      required: [domain, id]
+      properties:
+        domain:
+          $ref: "#/components/schemas/DecisionDomain"
+        id:
+          type: string
+          description: searchDecisions 결과에서 얻은 일련번호/ID.
+        full:
+          type: boolean
+          description: true면 전문 그대로 조회. 기본값은 긴 본문 축약.
+        options:
+          type: object
+          additionalProperties: true
+          description: 도메인별 추가 옵션. 예 treaty의 chrClsCd, english_law의 mst/lawName 등.
+
+    VerifyCitationsRequest:
+      type: object
+      additionalProperties: false
+      required: [text]
+      properties:
+        text:
+          type: string
+          description: 검증할 텍스트. 계약서, 의견서, GPT 답변 초안 등.
+        maxCitations:
+          type: integer
+          minimum: 1
+          maximum: 30
+          default: 15
+
+    ImpactMapRequest:
+      type: object
+      additionalProperties: false
+      required: [lawName, jo]
+      properties:
+        lawName:
+          type: string
+          description: 법령명. 예 민법.
+        jo:
+          type: string
+          description: 조문 번호. 예 제103조, 제750조, 제10조의2.
+        includeOrdinances:
+          type: boolean
+          default: true
+        includeMermaid:
+          type: boolean
+          default: true
+
+    FullResearchRequest:
+      type: object
+      additionalProperties: false
+      required: [query]
+      properties:
+        query:
+          type: string
+          description: 자연어 법률 질문.
+        scenario:
+          type: string
+          enum: [customs, action_plan]
+          description: 생략 가능. 일반적으로 scenario shortcut endpoint가 자동 주입합니다.
+
+    LawSystemRequest:
+      type: object
+      additionalProperties: false
+      required: [query]
+      properties:
+        query:
+          type: string
+          description: 법령명 또는 키워드.
+        articles:
+          type: array
+          items:
+            type: string
+          description: 조회할 조문 번호 배열.
+        scenario:
+          type: string
+          enum: [delegation, impact]
+          description: 생략 가능. scenario shortcut endpoint가 자동 주입합니다.
+
+    ActionBasisRequest:
+      type: object
+      additionalProperties: false
+      required: [query]
+      properties:
+        query:
+          type: string
+          description: 처분 유형과 키워드. 예 음식점 영업정지 근거, 과징금 감경 가능성.
+        scenario:
+          type: string
+          enum: [penalty]
+          description: 생략 가능. penalty shortcut endpoint가 자동 주입합니다.
+
+    DisputePrepRequest:
+      type: object
+      additionalProperties: false
+      required: [query]
+      properties:
+        query:
+          type: string
+          description: 분쟁 키워드. 예 부당해고 구제, 과세처분 불복.
+        domain:
+          type: string
+          enum: [tax, labor, privacy, competition, general]
+          description: 전문 분야. 생략 시 자동 감지.
+
+    AmendmentTrackRequest:
+      type: object
+      additionalProperties: false
+      required: [query]
+      properties:
+        query:
+          type: string
+          description: 법령명 또는 개정 관련 질문.
+        mst:
+          type: string
+          description: 법령일련번호. 알고 있으면 제공.
+        lawId:
+          type: string
+          description: 법령ID. 알고 있으면 제공.
+        scenario:
+          type: string
+          enum: [timeline, time_travel]
+          description: 생략 가능. scenario shortcut endpoint가 자동 주입합니다.
+        fromDate:
+          type: string
+          pattern: "^\\d{8}$"
+          description: time_travel 전용 비교 시작일 YYYYMMDD.
+        toDate:
+          type: string
+          pattern: "^\\d{8}$"
+          description: time_travel 전용 비교 종료일 YYYYMMDD.
+
+    OrdinanceCompareRequest:
+      type: object
+      additionalProperties: false
+      required: [query]
+      properties:
+        query:
+          type: string
+          description: 조례 관련 키워드. 지역명 포함 권장.
+        parentLaw:
+          type: string
+          description: 상위 법령명. 생략 시 자동 검색.
+        scenario:
+          type: string
+          enum: [compliance]
+          description: 생략 가능. compliance shortcut endpoint가 자동 주입합니다.
+
+    ProcedureDetailRequest:
+      type: object
+      additionalProperties: false
+      required: [query]
+      properties:
+        query:
+          type: string
+          description: 절차/비용/서식 관련 질문.
+        scenario:
+          type: string
+          enum: [manual]
+          description: 생략 가능. manual shortcut endpoint가 자동 주입합니다.
+
+    DocumentReviewRequest:
+      type: object
+      additionalProperties: false
+      required: [text]
+      properties:
+        text:
+          type: string
+          description: 분석할 계약서/약관/협정서 전문 텍스트.
+        maxClauses:
+          type: integer
+          minimum: 1
+          maximum: 30
+          default: 15
+
+    TimeTravelRequest:
+      type: object
+      additionalProperties: false
+      required: [query, fromDate, toDate]
+      properties:
+        query:
+          type: string
+          description: 법령명.
+        mst:
+          type: string
+        lawId:
+          type: string
+        fromDate:
+          type: string
+          pattern: "^\\d{8}$"
+          description: 비교 시작일 YYYYMMDD.
+        toDate:
+          type: string
+          pattern: "^\\d{8}$"
+          description: 비교 종료일 YYYYMMDD.

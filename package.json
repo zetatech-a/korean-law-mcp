@@ -28,11 +28,13 @@
     "korean-law": "build/cli.js"
   },
   "scripts": {
-    "build": "tsc",
-    "watch": "tsc --watch",
-    "start": "node build/index.js",
-    "cli": "node build/cli.js",
-    "prepublishOnly": "npm run build"
+  "build": "tsc",
+  "watch": "tsc --watch",
+  "start": "node build/index.js",
+  "start:http": "node build/index.js --mode http",
+  "start:actions": "node build/index.js --mode actions",
+  "cli": "node build/cli.js",
+  "prepublishOnly": "npm run build"
   },
   "keywords": [
     "mcp",

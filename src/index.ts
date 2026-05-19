@@ -10,6 +10,7 @@ import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js"
 import { LawApiClient } from "./lib/api-client.js"
 import { registerTools } from "./tool-registry.js"
 import { startHTTPServer } from "./server/http-server.js"
+import { startActionsServer } from "./server/actions-server.js"
 import { VERSION } from "./version.js"
 
 // API 클라이언트 초기화 (LAW_OC 또는 KOREAN_LAW_API_KEY 지원)
@@ -40,10 +41,17 @@ async function main() {
   const modeIndex = args.indexOf("--mode")
   const mode = modeIndex !== -1 ? args[modeIndex + 1] : "stdio"
   const portIndex = args.indexOf("--port")
-  const port = portIndex !== -1 ? parseInt(args[portIndex + 1], 10) : 8000
+  const portValue = portIndex !== -1 ? args[portIndex + 1] : process.env.PORT
+  const port = Number.parseInt(portValue ?? "8000", 10)
+
+  if (!Number.isInteger(port) || port <= 0) {
+  throw new Error(`Invalid port: ${portValue}`)
+  }
 
   if (mode === "http" || mode === "sse") {
-    await startHTTPServer(createServer, port)
+  await startHTTPServer(createServer, port)
+  } else if (mode === "actions") {
+  await startActionsServer(port)
   } else {
     // STDIO 모드
     // stdout 오염 방지: MCP JSON-RPC 프로토콜 보호
